@@ -1,4 +1,12 @@
 # solana-grpc-proxy configuration
+#
+# Zero-downtime binary upgrade (Unix only):
+#   1. Replace the binary on disk
+#   2. Start the new one with --upgrade (it will wait on /tmp/pingora_upgrade.sock)
+#      $ solana-grpc-proxy --upgrade -c config.toml &
+#   3. Tell the old one to hand over its listening sockets:
+#      $ kill -QUIT $OLD_PID
+#   4. Active gRPC streams keep flowing; old process exits after ~5s.
 
 listen = "0.0.0.0:10000"
 upstream = "127.0.0.1:11000"
@@ -15,7 +23,32 @@ metrics_listen = "127.0.0.1:9090"
 upstream_idle_timeout = "30m"
 upstream_connection_timeout = "5s"
 
-# TCP keepalive (optional)
-# tcp_keepalive_idle = "30s"
-# tcp_keepalive_interval = "10s"
-# tcp_keepalive_count = 3
+# TCP keepalive on the downstream listener. Strongly recommended for
+# long-running server-streaming RPCs (Geyser Subscribe). Without these,
+# the OS default on Linux is ~2h to notice a dead peer, which leaves the
+# per-client inflight slot held for hours after an abrupt client disconnect
+# (reboot, OOM, network blip) and surfaces as bogus ResourceExhausted.
+# With the values below the proxy detects a dead peer in ~90s
+# (idle + count * interval).
+# All three fields must be set together; partial config fails at startup.
+tcp_keepalive_idle = "60s"
+tcp_keepalive_interval = "10s"
+tcp_keepalive_count = 3
+
+# Optional TLS listener — serves HTTPS on a separate port.
+# Both HTTP (listen) and HTTPS (tls_listen) run simultaneously.
+# tls_listen = "0.0.0.0:10443"
+# tls_cert = "/path/to/cert.pem"
+# tls_key = "/path/to/key.pem"
+
+# PID file path when running with --daemon. Required for systemd Type=forking.
+# If unset, Pingora's default (/tmp/pingora.pid) is used.
+# pid_file = "/var/run/solana-grpc-proxy/pingora.pid"
+
+# Path to subscriptions audit log file (JSON Lines, append-only).
+# One record is written per successfully validated SubscribeRequest,
+# AFTER connection-limit / validation / churn checks pass — rejected
+# requests are NOT logged. I/O runs in a dedicated OS thread so it never
+# adds latency to the client hot path. Rotation is external (logrotate
+# with copytruncate recommended).
+# subscriptions_log = "/var/log/solana-grpc-proxy/subscriptions.jsonl"

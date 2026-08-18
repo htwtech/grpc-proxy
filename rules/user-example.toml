@@ -1,0 +1,138 @@
+# Per-client access and filter rules for solana-grpc-proxy.
+#
+# Filename = local client label only.
+# Example: rules/client-a.toml
+#
+# Place the file in the directory specified by `rules_dir` in config.toml.
+# Rules are hot-reloaded every `reload_interval` (default 30s) — no restart needed.
+#
+# Use the same sk_* token accepted by HTTP/WS. gRPC metadata is
+# authorization: Bearer <token>.
+#
+# Standard uses token_only. Pro may use token_and_ip with allowed_networks.
+
+client_id = "replace-with-stable-client-id"
+access_mode = "token_only"
+tokens = ["replace-with-client-secret-token"]
+# allowed_networks = ["203.0.113.10/32", "2001:db8::/64"]
+
+# ---------------------------------------------------------------------------
+# Connection limit
+# ---------------------------------------------------------------------------
+# Max concurrent Subscribe streams for this client.
+# Shared across HTTP and HTTPS listeners (counted by client, not by port).
+# 0 = unlimited.
+max_connections = 5
+
+# ---------------------------------------------------------------------------
+# Accounts subscription filter
+# ---------------------------------------------------------------------------
+[accounts]
+max            = 10    # max named accounts filters in one SubscribeRequest (0 = unlimited)
+account_max    = 40    # max accounts in a single subscribe (default 100)
+owner_max      = 20    # max owner filters (default 20)
+data_slice_max = 2     # max data slices (default 2)
+
+# Allow accounts subscribe with empty account AND owner (firehose / all accounts).
+# true (default) = client may subscribe to all accounts without any filter
+# false          = client MUST specify at least one account or owner
+any            = true
+
+# Blacklisted accounts — subscribe mentioning any of these will be rejected.
+account_reject = []
+
+# Blacklisted owner programs.
+owner_reject = [
+    "11111111111111111111111111111111",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "ComputeBudget111111111111111111111111111111",
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+]
+
+# ---------------------------------------------------------------------------
+# Slots subscription filter
+# ---------------------------------------------------------------------------
+[slots]
+max = 5    # max named slots filters in one SubscribeRequest (0 = unlimited)
+
+# ---------------------------------------------------------------------------
+# Transactions subscription filter
+# ---------------------------------------------------------------------------
+[transactions]
+max                  = 10    # max named transactions filters in one SubscribeRequest (0 = unlimited)
+account_include_max  = 30    # max accounts in account_include (default 100)
+account_exclude_max  = 20    # max accounts in account_exclude (default 100)
+account_required_max = 40    # max accounts in account_required (default 100)
+
+# Allow transactions subscribe with empty filter (firehose / all transactions).
+# Empty = no vote/failed and empty account_include/exclude/required.
+# true (default) = client may subscribe to the full stream
+# false          = client MUST narrow the subscription
+any                  = true
+
+account_include_reject = [
+    "11111111111111111111111111111111",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "ComputeBudget111111111111111111111111111111",
+]
+
+# ---------------------------------------------------------------------------
+# Blocks subscription filter
+# ---------------------------------------------------------------------------
+[blocks]
+max                    = 5      # max named blocks filters in one SubscribeRequest (0 = unlimited)
+account_include_max    = 20     # max accounts filter in blocks (default 20)
+include_accounts       = false  # allow account data in blocks?
+include_entries        = false  # allow entry data in blocks?
+include_transactions   = true   # allow transaction data in blocks?
+
+# Allow blocks subscribe with empty account_include (firehose / raw stream).
+# true (default)  = client may subscribe to all blocks without any account filter
+# false           = client MUST specify at least one account in account_include
+account_include_any    = true
+
+account_include_reject = [
+    "11111111111111111111111111111111",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "ComputeBudget111111111111111111111111111111",
+]
+
+# ---------------------------------------------------------------------------
+# Blocks meta subscription
+# ---------------------------------------------------------------------------
+[blocks_meta]
+max = 10   # max concurrent blocks_meta subscriptions (0 = unlimited)
+
+# ---------------------------------------------------------------------------
+# Entry subscription
+# ---------------------------------------------------------------------------
+[entry]
+max = 10   # max concurrent entry subscriptions (0 = unlimited)
+
+# ---------------------------------------------------------------------------
+# Transactions status subscription filter
+# ---------------------------------------------------------------------------
+[transactions_status]
+max                  = 10    # max named transactions_status filters in one SubscribeRequest (0 = unlimited)
+account_include_max  = 20
+account_exclude_max  = 20
+account_required_max = 20
+
+# Same firehose guard as [transactions].any (empty = no vote/failed and no account lists).
+any                  = true
+
+account_include_reject = [
+    "11111111111111111111111111111111",
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    "ComputeBudget111111111111111111111111111111",
+]
+
+# ---------------------------------------------------------------------------
+# Churn protection (anti-abuse for rapid subscription updates)
+# ---------------------------------------------------------------------------
+# Limits how often a client can send new SubscribeRequest on the same stream.
+# If exceeded, the stream is closed with gRPC RESOURCE_EXHAUSTED.
+# Set max_updates = 0 to disable.
+[churn]
+max_updates = 20    # max SubscribeRequest messages per window
+window_secs = 10    # fixed window in seconds (counter resets when window expires)

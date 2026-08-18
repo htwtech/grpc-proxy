@@ -1,0 +1,43 @@
+[Unit]
+Description=solana-grpc-proxy (Pingora-based gRPC proxy for Yellowstone)
+After=network.target
+
+[Service]
+# Type=simple (no --daemon). Pingora's daemonize() forks mid-startup,
+# which DROPS our filesystem watcher thread and SIGHUP handler in the
+# parent — they'd be lost in the daemon child. With Type=simple we stay
+# in a single process, watcher keeps running, systemd tracks the
+# foreground PID directly. Logs go to journald.
+Type=simple
+
+ExecStart=/opt/solana-grpc-proxy/bin/solana-grpc-proxy \
+    -c /etc/solana-grpc-proxy/config.toml
+
+# NOTE: ExecReload (systemctl reload) is intentionally NOT wired up for
+# binary upgrade. With Type=simple, SIGQUIT'ing MainPID would make
+# systemd restart the service, defeating zero-downtime.
+#
+# For zero-downtime binary replacement use deploy/upgrade.sh manually:
+#   1. cp new-binary <BIN_PATH>
+#   2. ./deploy/upgrade.sh  (spawns new --upgrade process, SIGQUITs old)
+#   3. After success, update systemd PID tracking:
+#      sudo systemctl set-property solana-grpc-proxy.service MainPID=...
+#      (or simply keep systemd restart behavior acceptable —
+#       depends on operational preference)
+#
+# For hot-reload of rules — no action needed. The watcher thread reacts
+# to rules_dir changes in <300ms (notify) or within reload_interval.
+# SIGHUP also forces an immediate rules reload:
+#   sudo kill -HUP $(systemctl show -p MainPID --value solana-grpc-proxy)
+
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+Restart=on-failure
+RestartSec=5
+
+RuntimeDirectory=solana-grpc-proxy
+
+[Install]
+WantedBy=multi-user.target
